@@ -1,0 +1,216 @@
+{
+  "random_seed": 42,
+  "cleaning_stats": {
+    "raw_rows": 1067371,
+    "duplicates_removed": 34335,
+    "missing_customer_id_removed": 235151,
+    "invalid_date_removed": 0,
+    "return_rows_separated": 18390,
+    "non_positive_qty_or_price_removed": 70,
+    "non_product_stockcode_removed": 2829,
+    "return_non_product_or_nonpos_price_removed": 803,
+    "clean_purchase_rows": 776596,
+    "clean_return_rows": 17587
+  },
+  "splits": {
+    "train_rows": 28588,
+    "train_snapshots": 8,
+    "train_churn_rate": 0.5513851965859802,
+    "purged_rows": 18977,
+    "purged_snapshots": 4,
+    "val_rows": 9556,
+    "val_snapshots": 2,
+    "val_churn_rate": 0.6507953118459606,
+    "test_rows": 10407,
+    "test_snapshots": 2,
+    "test_churn_rate": 0.5869126549437879,
+    "all_labeled_rows": 67528,
+    "all_labeled_snapshots": 16
+  },
+  "validation_search": [
+    {
+      "name": "LR (C=0.1)",
+      "family": "logistic_regression",
+      "params": {
+        "C": 0.1
+      },
+      "val_pr_auc": 0.8633839300748201,
+      "val_roc_auc": 0.797108564081681,
+      "val_brier": 0.1684411812221289
+    },
+    {
+      "name": "LR (C=1.0)",
+      "family": "logistic_regression",
+      "params": {
+        "C": 1.0
+      },
+      "val_pr_auc": 0.86320159097241,
+      "val_roc_auc": 0.7968365044471342,
+      "val_brier": 0.1684825992636922
+    },
+    {
+      "name": "HGB (depth=4, lr=0.05)",
+      "family": "hist_gradient_boosting",
+      "params": {
+        "max_depth": 4,
+        "learning_rate": 0.05,
+        "max_iter": 200,
+        "min_samples_leaf": 50,
+        "l2_regularization": 1.0
+      },
+      "val_pr_auc": 0.8539909361636093,
+      "val_roc_auc": 0.7892973782866826,
+      "val_brier": 0.16916219143356714
+    },
+    {
+      "name": "HGB (depth=6, lr=0.05)",
+      "family": "hist_gradient_boosting",
+      "params": {
+        "max_depth": 6,
+        "learning_rate": 0.05,
+        "max_iter": 200,
+        "min_samples_leaf": 50,
+        "l2_regularization": 1.0
+      },
+      "val_pr_auc": 0.8463290984577228,
+      "val_roc_auc": 0.7811285058697855,
+      "val_brier": 0.1717898541715715
+    },
+    {
+      "name": "HGB (depth=5, lr=0.08)",
+      "family": "hist_gradient_boosting",
+      "params": {
+        "max_depth": 5,
+        "learning_rate": 0.08,
+        "max_iter": 250,
+        "min_samples_leaf": 100,
+        "l2_regularization": 5.0
+      },
+      "val_pr_auc": 0.8457995609707142,
+      "val_roc_auc": 0.7802084614786735,
+      "val_brier": 0.17259040840030992
+    },
+    {
+      "name": "HGB (depth=3, lr=0.10)",
+      "family": "hist_gradient_boosting",
+      "params": {
+        "max_depth": 3,
+        "learning_rate": 0.1,
+        "max_iter": 200,
+        "min_samples_leaf": 30,
+        "l2_regularization": 0.1
+      },
+      "val_pr_auc": 0.852213412020568,
+      "val_roc_auc": 0.7869319387843656,
+      "val_brier": 0.16973551037397
+    }
+  ],
+  "baseline_val": {
+    "roc_auc": 0.756721369156735,
+    "pr_auc": 0.8448151457594919,
+    "brier_score": 0.2047164450578606,
+    "precision_at_0_5": 0.8002068608860541,
+    "recall_at_0_5": 0.7464222543817334,
+    "precision_at_top_10_pct": 0.9361924686192469,
+    "recall_at_top_20_pct": 0.27496382054992763,
+    "lift_at_top_10_pct": 1.4385359752573603
+  },
+  "selected_model": {
+    "name": "LR (C=0.1)",
+    "family": "logistic_regression",
+    "params": {
+      "C": 0.1
+    },
+    "model_size_mb": 0.002
+  },
+  "calibration": {
+    "calibration_applied": false,
+    "val_ece_before": 0.043739715560711614,
+    "val_max_bin_error_before": 0.059005917451124046,
+    "val_brier_before": 0.1684411812221289,
+    "curve_raw": {
+      "prob_pred": [
+        0.0599391181922839,
+        0.15463070459036934,
+        0.2521656429298012,
+        0.35092985122103304,
+        0.45231708612456145,
+        0.552383373231529,
+        0.6560420181479945,
+        0.7492813468669187,
+        0.8320989954211752,
+        0.9355536802651917
+      ],
+      "prob_true": [
+        0.0326530612244898,
+        0.11707317073170732,
+        0.23440134907251264,
+        0.38073394495412843,
+        0.5113230035756854,
+        0.6013071895424836,
+        0.7116154873164219,
+        0.8057553956834532,
+        0.8778135048231511,
+        0.9422028353326063
+      ]
+    }
+  },
+  "test_comparison": [
+    {
+      "model": "Baseline (Recency Rule)",
+      "roc_auc": 0.7647178841639815,
+      "pr_auc": 0.812019282435834,
+      "brier_score": 0.19638155102159258,
+      "precision_at_0_5": 0.738671157379057,
+      "recall_at_0_5": 0.7899476096922069,
+      "precision_at_top_10_pct": 0.9173871277617676,
+      "recall_at_top_20_pct": 0.2999345121152587,
+      "lift_at_top_10_pct": 1.5630726651304379
+    },
+    {
+      "model": "Logistic Regression (LR (C=0.1))",
+      "roc_auc": 0.8056629882857573,
+      "pr_auc": 0.8303392591675687,
+      "brier_score": 0.17858395696018614,
+      "precision_at_0_5": 0.7128296598292776,
+      "recall_at_0_5": 0.9160117878192534,
+      "precision_at_top_10_pct": 0.9173871277617676,
+      "recall_at_top_20_pct": 0.30419122462344467,
+      "lift_at_top_10_pct": 1.5630726651304379
+    },
+    {
+      "model": "HistGradientBoosting (HGB (depth=4, lr=0.05))",
+      "roc_auc": 0.7997555019953316,
+      "pr_auc": 0.8296320040364712,
+      "brier_score": 0.1801162635148359,
+      "precision_at_0_5": 0.7053393213572854,
+      "recall_at_0_5": 0.9256712508185986,
+      "precision_at_top_10_pct": 0.9154658981748319,
+      "recall_at_top_20_pct": 0.30173542894564503,
+      "lift_at_top_10_pct": 1.559799214522835
+    }
+  ],
+  "selected_test_metrics": {
+    "model": "Logistic Regression (LR (C=0.1))",
+    "roc_auc": 0.8056629882857573,
+    "pr_auc": 0.8303392591675687,
+    "brier_score": 0.17858395696018614,
+    "precision_at_0_5": 0.7128296598292776,
+    "recall_at_0_5": 0.9160117878192534,
+    "precision_at_top_10_pct": 0.9173871277617676,
+    "recall_at_top_20_pct": 0.30419122462344467,
+    "lift_at_top_10_pct": 1.5630726651304379
+  },
+  "scoring_summary": {
+    "scoring_snapshot": "2011-12-10",
+    "customers_scored": 4261,
+    "mean_predicted_churn_prob": 0.5193787069583419,
+    "predicted_churners_ge_50pct": 2395,
+    "predicted_churn_rate_ge_50pct": 0.5620746303684581,
+    "total_avg_90d_spend": 2630619.5096081635,
+    "total_revenue_at_risk": 671139.9782511189,
+    "total_capped_revenue_at_risk": 614768.3394654249,
+    "wholesale_outliers_flagged": 43,
+    "wholesale_spend_cap_99pct": 4786.415013698579
+  }
+}
