@@ -1,5 +1,7 @@
 # Repeat-Buyer Churn Radar
 
+**Live App:** https://repeat-buyer-churn-radar.streamlit.app/
+
 An end-to-end machine learning project and plain-language Streamlit dashboard that identifies which existing retail customers are unlikely to buy again in the next 90 days — and ranks them by **expected 90-day revenue at risk** so a small-business owner knows who to win back first.
 
 ## Problem Statement
@@ -74,7 +76,9 @@ streamlit run app/app.py
 The Streamlit app runs purely from `data/processed/`, `models/`, and `reports/` with **no raw data required**:
 1. Push this repository (including `data/processed/*.parquet`, `models/churn_model.joblib`, `reports/*`, `app/app.py`, `src/`, and `requirements.txt`, while `data/raw/` remains gitignored).
 2. In [Streamlit Community Cloud](https://share.streamlit.io/), create a new app pointing to your repository and set the main file path to `app/app.py`.
-3. Deploy — Streamlit installs `requirements.txt` and serves all 5 pages (**Overview**, **Win-back list**, **Customer lookup**, **Model report**, and **Upload your CSV**) directly from the cached artifacts.
+3. Deploy — Streamlit installs `requirements.txt` and serves all 6 pages (**Overview**, **Live predictor**, **Upload your CSV**, **Win-back list**, **Customer lookup**, and **Model report**) directly from the cached artifacts.
+
+**Deployed Demo:** https://repeat-buyer-churn-radar.streamlit.app/
 
 ## Screenshots
 
