@@ -82,7 +82,24 @@ The Streamlit app runs purely from `data/processed/`, `models/`, and `reports/` 
 
 ## Screenshots
 
-> _Placeholder: Add screenshots of the Overview, Win-Back Priority List, Customer Lookup, Model Report, and Upload Your CSV pages here after capturing from your browser._
+### 1. Overview
+![Overview](docs/screenshots/01_overview.png)
+
+### 2. Live Customer Churn Predictor
+![Live Predictor](docs/screenshots/02_live_predictor.png)
+
+### 3. Score Your Own Store CSV
+![Upload Your CSV](docs/screenshots/03_upload_csv.png)
+
+### 4. Win-Back Priority List
+![Win-Back List](docs/screenshots/04_winback_list.jpg)
+
+### 5. Customer Lookup
+![Customer Lookup](docs/screenshots/05_customer_lookup.png)
+
+### 6. Model Report & Methodology
+![Model Report Metrics](docs/screenshots/06_model_report_metrics.png)
+![Model Report Methodology](docs/screenshots/07_model_report_methodology.png)
 
 ## Honest Limitations
 
