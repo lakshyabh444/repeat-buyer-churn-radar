@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 from pathlib import Path
@@ -15,6 +16,17 @@ import streamlit as st
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+
+# Refresh local src modules on Streamlit Cloud hot-reload after git pull
+for _mod_name in (
+    "src.data_prep",
+    "src.features",
+    "src.train",
+    "src.explain",
+    "src.custom_scoring",
+):
+    if _mod_name in sys.modules:
+        importlib.reload(sys.modules[_mod_name])
 
 from src.custom_scoring import (  # noqa: E402
     INR_PER_GBP,
