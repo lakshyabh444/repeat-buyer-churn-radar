@@ -96,11 +96,14 @@ def test_custom_csv_scoring_end_to_end() -> None:
     pipe = build_lr_pipeline(0.1).fit(x_dummy[FEATURE_COLUMNS], y_dummy)
     bundle = {"model": pipe, "calibrator": None, "feature_columns": FEATURE_COLUMNS}
 
-    scored, monthly, stats, snap_date = score_uploaded_dataframe(raw_df, col_map, bundle)
+    scored, monthly, stats, snap_date = score_uploaded_dataframe(
+        raw_df, col_map, bundle, currency="INR"
+    )
     assert len(scored) == 6
     assert stats["return_rows_separated"] == 1
     assert snap_date == pd.Timestamp("2025-11-29")
     assert set(scored["risk_band"]).issubset({"Low", "Medium", "High"})
+    assert set(scored["country"]) == {"India", "UAE", "Singapore"}
     assert (scored["revenue_at_risk"] >= 0).all()
     assert not monthly.empty
 
@@ -116,8 +119,21 @@ def test_custom_csv_scoring_end_to_end() -> None:
     assert empty_scored.empty
     assert "capped_revenue_at_risk" in empty_scored.columns
 
-    # Single customer live prediction helper
-    loyal_pred = predict_single_customer(
+    # Single customer live prediction helper (INR and GBP must yield identical probability)
+    loyal_inr = predict_single_customer(
+        recency_days=10,
+        orders_last_90d=4,
+        orders_prev_90d=3,
+        orders_6_to_12m_ago=5,
+        avg_order_value=26250.0,  # 250 * 105
+        tenure_months=15,
+        unique_products=40,
+        return_rate_pct=4.0,
+        is_domestic=True,
+        model_bundle=bundle,
+        currency="INR",
+    )
+    loyal_gbp = predict_single_customer(
         recency_days=10,
         orders_last_90d=4,
         orders_prev_90d=3,
@@ -126,20 +142,24 @@ def test_custom_csv_scoring_end_to_end() -> None:
         tenure_months=15,
         unique_products=40,
         return_rate_pct=4.0,
-        is_uk=True,
+        is_domestic=True,
         model_bundle=bundle,
+        currency="GBP",
     )
+    assert loyal_inr["churn_probability"] == pytest.approx(loyal_gbp["churn_probability"])
+
     risky_pred = predict_single_customer(
         recency_days=180,
         orders_last_90d=0,
         orders_prev_90d=1,
         orders_6_to_12m_ago=0,
-        avg_order_value=150.0,
+        avg_order_value=15000.0,
         tenure_months=8,
         unique_products=5,
         return_rate_pct=0.0,
-        is_uk=False,
+        is_domestic=False,
         model_bundle=bundle,
+        currency="INR",
     )
-    assert 0.0 <= loyal_pred["churn_probability"] <= 1.0
-    assert risky_pred["churn_probability"] > loyal_pred["churn_probability"]
+    assert 0.0 <= loyal_inr["churn_probability"] <= 1.0
+    assert risky_pred["churn_probability"] > loyal_inr["churn_probability"]

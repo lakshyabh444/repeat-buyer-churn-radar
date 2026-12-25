@@ -57,8 +57,9 @@ Test set size: `10,407` customer-snapshots | Observed test churn rate: `58.69%`
 - **Half-open label window `[T, T + 90 days)`:** A purchase exactly at `T` counts toward retention (`churn = 0`), never toward historical features.
 - **Purge gaps between splits:** Dropping 2 snapshots between Train/Validation and Validation/Test ensures zero overlap between any split's 90-day outcome window and the next split's snapshot dates.
 - **Separation of evaluation and production refit:** Hyperparameter search, calibration inspection, and permutation importance run strictly on Validation; test metrics are computed strictly before refitting `LR (C=0.1)` on all 16 snapshots for `2011-12-10` scoring.
-- **Wholesale outlier guard:** `43` high-spend wholesale accounts exceed the 99th percentile (`£4,786` 90-day spend); the dashboard preserves exact raw totals while offering a 1-click 99th-percentile cap toggle on **Overview** and **Win-back list**.
-- **Interactive CSV scoring (`Upload your CSV`):** Users can upload their own transaction CSV, map columns interactively, or download a sample template CSV to score any retail store's active customers live.
+- **Wholesale outlier guard:** `43` high-spend wholesale accounts exceed the 99th percentile (`£4,786` / `₹502,574` 90-day spend); the dashboard preserves exact raw totals while offering a 1-click 99th-percentile cap toggle on **Overview** and **Win-back list**.
+- **Indian Rupee (`₹`) localization & currency-safe inference:** The dashboard defaults to **INR (`₹`)** (with a sidebar toggle back to `GBP (£)`), ships an Indian sample CSV (`India`, `UAE`, `Singapore` in `₹`), and scales `INR` inputs to GBP-equivalent (`₹105/£`) inside the trained `LR (C=0.1)` pipeline so Indian store numbers are scored on the exact distribution the model was trained on.
+- **Interactive CSV scoring (`Upload your CSV`):** Users can upload their own transaction CSV, map columns interactively, or download the Indian sample CSV template to score active customers live.
 
 ## How to Run
 

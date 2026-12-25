@@ -1,4 +1,4 @@
-"""Repeat-Buyer Churn Radar Streamlit application (5 pages, plain language)."""
+"""Repeat-Buyer Churn Radar Streamlit application (6 pages, INR & GBP support)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.custom_scoring import (  # noqa: E402
+    INR_PER_GBP,
     REQUIRED_UPLOAD_COLUMNS,
     build_sample_transactions_csv,
     guess_column_mapping,
@@ -92,7 +93,12 @@ def load_model_bundle() -> dict:
     return joblib.load(path)
 
 
-def render_overview(scored: pd.DataFrame, metrics: dict) -> None:
+def render_overview(
+    scored: pd.DataFrame,
+    metrics: dict,
+    sym: str,
+    scale: float,
+) -> None:
     """Render Page 1: Executive KPI overview and revenue at risk by risk band."""
     st.title("Repeat-Buyer Churn Radar")
     st.caption(
@@ -100,25 +106,34 @@ def render_overview(scored: pd.DataFrame, metrics: dict) -> None:
         "and rank who to win back first by expected revenue at risk."
     )
 
+    conv_note = (
+        f"converted from GBP to INR at `₹{INR_PER_GBP:.0f}/£` for Indian businesses"
+        if scale != 1.0
+        else "shown in original GBP (`£`)"
+    )
     st.info(
-        "**What you are seeing right now:** A live demo built from **4,261 real, anonymized customers** "
-        "of a UK online gift store (as of 2011-12-10).\n\n"
-        "👉 **Try the predictor yourself:** Pick **Live predictor** in the left menu to test any customer "
-        "scenario with sliders, or **Upload your CSV** to score your own store's order spreadsheet."
+        f"**What you are seeing right now:** A live benchmark built from **4,261 real, anonymized customers** "
+        f"of the UCI Online Retail II store ({conv_note}).\n\n"
+        "👉 **Test with your own Indian Rupee data:** Open **Live predictor** in the left menu to enter "
+        "custom `₹` numbers, or **Upload your CSV** to score your own store's order spreadsheet."
     )
 
     has_cap = "capped_revenue_at_risk" in scored.columns
-    cap_outliers = st.checkbox(
-        "Cap wholesale outliers at 99th percentile",
-        value=False,
-        help="Prevents a few giant B2B bulk buyers from skewing total revenue at risk.",
-    ) if has_cap else False
+    cap_outliers = (
+        st.checkbox(
+            "Cap wholesale outliers at 99th percentile",
+            value=False,
+            help="Prevents a few giant B2B bulk buyers from skewing total revenue at risk.",
+        )
+        if has_cap
+        else False
+    )
 
     risk_col = "capped_revenue_at_risk" if (cap_outliers and has_cap) else "revenue_at_risk"
 
     summary = metrics["scoring_summary"]
     sel_test = metrics["selected_test_metrics"]
-    total_risk = float(scored[risk_col].sum())
+    total_risk = float(scored[risk_col].sum()) * scale
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric(
@@ -133,7 +148,7 @@ def render_overview(scored: pd.DataFrame, metrics: dict) -> None:
     )
     c3.metric(
         "Total 90-Day Revenue at Risk" + (" (Capped)" if cap_outliers else ""),
-        f"£{total_risk:,.0f}",
+        f"{sym}{total_risk:,.0f}",
         help="Sum of (churn probability x typical 90-day spend) across all scored customers.",
     )
     c4.metric(
@@ -144,10 +159,10 @@ def render_overview(scored: pd.DataFrame, metrics: dict) -> None:
 
     if has_cap and int(scored["is_wholesale_outlier"].sum()) > 0:
         n_outliers = int(scored["is_wholesale_outlier"].sum())
-        cap_val = float(scored["capped_avg_90d_spend"].max())
+        cap_val = float(scored["capped_avg_90d_spend"].max()) * scale
         st.caption(
             f"Note: {n_outliers} wholesale outlier account(s) exceed the 99th-percentile 90-day spend "
-            f"(£{cap_val:,.0f}). Toggle the cap above to see retail-normalized totals."
+            f"({sym}{cap_val:,.0f}). Toggle the cap above to see retail-normalized totals."
         )
 
     st.subheader("Expected 90-Day Revenue at Risk by Risk Band")
@@ -158,7 +173,10 @@ def render_overview(scored: pd.DataFrame, metrics: dict) -> None:
             revenue_at_risk=(risk_col, "sum"),
         )
     )
-    band_df["risk_band"] = pd.Categorical(band_df["risk_band"], categories=RISK_BAND_ORDER, ordered=True)
+    band_df["revenue_at_risk"] = band_df["revenue_at_risk"] * scale
+    band_df["risk_band"] = pd.Categorical(
+        band_df["risk_band"], categories=RISK_BAND_ORDER, ordered=True
+    )
     band_df = band_df.sort_values("risk_band")
 
     fig = px.bar(
@@ -170,16 +188,16 @@ def render_overview(scored: pd.DataFrame, metrics: dict) -> None:
         text="customers",
         labels={
             "risk_band": "Churn Risk Band (Low <30%, Medium 30–60%, High >=60%)",
-            "revenue_at_risk": "Expected Revenue at Risk (£)",
+            "revenue_at_risk": f"Expected Revenue at Risk ({sym})",
             "customers": "Customers",
         },
     )
     fig.update_traces(
         texttemplate="%{text:,} customers",
         textposition="outside",
-        hovertemplate="<b>%{x} Risk</b><br>Revenue at risk: £%{y:,.0f}<br>Customers: %{text:,}<extra></extra>",
+        hovertemplate=f"<b>%{{x}} Risk</b><br>Revenue at risk: {sym}%{{y:,.0f}}<br>Customers: %{{text:,}}<extra></extra>",
     )
-    fig.update_layout(showlegend=False, yaxis_tickprefix="£", margin=dict(t=30, b=20))
+    fig.update_layout(showlegend=False, yaxis_tickprefix=sym, margin=dict(t=30, b=20))
     st.plotly_chart(fig, width="stretch")
 
     st.info(
@@ -188,47 +206,53 @@ def render_overview(scored: pd.DataFrame, metrics: dict) -> None:
     )
 
 
-def render_live_predictor(scored: pd.DataFrame, model_bundle: dict) -> None:
+def render_live_predictor(
+    scored: pd.DataFrame,
+    model_bundle: dict,
+    currency_code: str,
+    sym: str,
+    scale: float,
+) -> None:
     """Render interactive what-if customer churn predictor powered by the trained model."""
     st.title("Live Customer Churn Predictor")
     st.caption(
-        "Test the model yourself: pick a preset customer or adjust the sliders below to predict "
-        "their 90-day churn probability, expected revenue at risk, and warning signs."
+        f"Test the model in {currency_code} ({sym}): pick a preset customer or adjust the sliders "
+        "to predict 90-day churn probability, expected revenue at risk, and warning signs."
     )
 
     presets = {
-        "Slipping VIP (High/Medium Risk)": {
+        "Slipping VIP (Medium/High Risk)": {
             "recency": 135,
             "o90": 0,
             "oprev": 2,
             "oolder": 3,
-            "aov": 420.0,
+            "aov_gbp": 420.0,
             "tenure": 12,
             "prod": 25,
             "ret": 5,
-            "uk": True,
+            "dom": True,
         },
         "Loyal Regular (Low Risk)": {
             "recency": 12,
             "o90": 4,
             "oprev": 3,
             "oolder": 5,
-            "aov": 280.0,
+            "aov_gbp": 280.0,
             "tenure": 16,
             "prod": 48,
             "ret": 4,
-            "uk": True,
+            "dom": True,
         },
         "One-Time Shopper (High Risk)": {
             "recency": 160,
             "o90": 0,
             "oprev": 1,
             "oolder": 0,
-            "aov": 140.0,
+            "aov_gbp": 140.0,
             "tenure": 6,
             "prod": 6,
             "ret": 0,
-            "uk": False,
+            "dom": False,
         },
     }
 
@@ -238,6 +262,7 @@ def render_live_predictor(scored: pd.DataFrame, model_bundle: dict) -> None:
         horizontal=True,
     )
     p = presets[preset_name]
+    default_aov = round(p["aov_gbp"] * scale, -2 if scale > 1 else 0)
 
     col_in, col_out = st.columns([1.1, 1.0])
     with col_in:
@@ -249,13 +274,24 @@ def render_live_predictor(scored: pd.DataFrame, model_bundle: dict) -> None:
         oolder = c_c.number_input("Orders (days 181–365)", 0, 50, p["oolder"], key=f"oold_{preset_name}")
 
         c_d, c_e = st.columns(2)
-        aov = c_d.number_input("Average order spend (£)", 10.0, 10000.0, p["aov"], step=25.0, key=f"aov_{preset_name}")
+        aov = c_d.number_input(
+            f"Average order spend ({sym})",
+            min_value=10.0 * scale,
+            max_value=10000.0 * scale,
+            value=float(default_aov),
+            step=500.0 if scale > 1 else 25.0,
+            key=f"aov_{preset_name}_{currency_code}",
+        )
         tenure = c_e.slider("Months since first order", 1, 24, p["tenure"], key=f"ten_{preset_name}")
 
         c_f, c_g = st.columns(2)
         prod = c_f.slider("Distinct products bought", 1, 150, p["prod"], key=f"prod_{preset_name}")
         ret = c_g.slider("Return rate (%)", 0, 50, p["ret"], key=f"ret_{preset_name}")
-        uk = st.checkbox("UK-based customer", value=p["uk"], key=f"uk_{preset_name}")
+        dom = st.checkbox(
+            "Domestic customer (India / primary home market)",
+            value=p["dom"],
+            key=f"dom_{preset_name}",
+        )
 
     result = predict_single_customer(
         recency_days=recency,
@@ -266,8 +302,9 @@ def render_live_predictor(scored: pd.DataFrame, model_bundle: dict) -> None:
         tenure_months=float(tenure),
         unique_products=int(prod),
         return_rate_pct=float(ret),
-        is_uk=uk,
+        is_domestic=dom,
         model_bundle=model_bundle,
+        currency=currency_code,
     )
     prob = float(result["churn_probability"])
 
@@ -281,7 +318,11 @@ def render_live_predictor(scored: pd.DataFrame, model_bundle: dict) -> None:
                 title={"text": f"Risk Band: {result['risk_band']}"},
                 gauge={
                     "axis": {"range": [0, 100]},
-                    "bar": {"color": "#D55E00" if prob >= 0.6 else ("#E69F00" if prob >= 0.3 else "#2E8B57")},
+                    "bar": {
+                        "color": "#D55E00"
+                        if prob >= 0.6
+                        else ("#E69F00" if prob >= 0.3 else "#2E8B57")
+                    },
                     "steps": [
                         {"range": [0, 30], "color": "#E8F5E9"},
                         {"range": [30, 60], "color": "#FFF8E1"},
@@ -294,18 +335,31 @@ def render_live_predictor(scored: pd.DataFrame, model_bundle: dict) -> None:
         st.plotly_chart(gauge, width="stretch")
 
         m1, m2 = st.columns(2)
-        m1.metric("Expected Revenue at Risk", f"£{result['revenue_at_risk']:,.0f}")
-        m2.metric("Typical 90-Day Spend", f"£{result['avg_90d_spend']:,.0f}")
+        m1.metric("Expected Revenue at Risk", f"{sym}{result['revenue_at_risk']:,.0f}")
+        m2.metric("Typical 90-Day Spend", f"{sym}{result['avg_90d_spend']:,.0f}")
 
         st.markdown("**Top Signals Behind This Score**")
         st.caption(HEURISTIC_DISCLAIMER)
         benchmarks = compute_typical_benchmarks(scored)
-        for reason in generate_customer_reasons(result, benchmarks=benchmarks, top_k=3):
+        if scale != 1.0:
+            benchmarks["monetary_90d"] *= scale
+            benchmarks["avg_order_value"] *= scale
+        for reason in generate_customer_reasons(
+            result,
+            benchmarks=benchmarks,
+            top_k=3,
+            currency_symbol=sym,
+            currency_scale=1.0,
+        ):
             st.markdown(f"- {reason}")
 
 
-def render_winback_list(scored: pd.DataFrame) -> None:
-    """Render Page 2: Filterable win-back priority table sorted by revenue at risk."""
+def render_winback_list(
+    scored: pd.DataFrame,
+    sym: str,
+    scale: float,
+) -> None:
+    """Render filterable win-back priority table sorted by revenue at risk."""
     st.title("Win-Back Priority List")
     st.caption(
         "Customers sorted from highest to lowest expected 90-day revenue at risk "
@@ -322,31 +376,39 @@ def render_winback_list(scored: pd.DataFrame) -> None:
             step=0.05,
         )
     with col2:
-        max_spend = float(scored["avg_90d_spend"].quantile(0.99))
+        max_spend = float(scored["avg_90d_spend"].quantile(0.99)) * scale
         min_value = st.number_input(
-            "Minimum typical 90-day spend (£)",
+            f"Minimum typical 90-day spend ({sym})",
             min_value=0.0,
-            max_value=max(1000.0, round(max_spend, -2)),
-            value=100.0,
-            step=50.0,
+            max_value=max(1000.0 * scale, round(max_spend, -2)),
+            value=10000.0 if scale > 1 else 100.0,
+            step=2500.0 if scale > 1 else 50.0,
         )
     with col3:
         countries = ["All countries"] + sorted(scored["country"].dropna().unique().tolist())
         selected_country = st.selectbox("Country", options=countries, index=0)
 
     has_cap = "capped_revenue_at_risk" in scored.columns
-    cap_outliers = st.checkbox(
-        "Cap wholesale outliers at 99th percentile",
-        value=False,
-        key="winback_cap_outliers",
-        help="Ranks and sums using 99th-percentile capped spend so one bulk buyer doesn't dominate.",
-    ) if has_cap else False
+    cap_outliers = (
+        st.checkbox(
+            "Cap wholesale outliers at 99th percentile",
+            value=False,
+            key="winback_cap_outliers",
+            help="Ranks and sums using 99th-percentile capped spend so one bulk buyer doesn't dominate.",
+        )
+        if has_cap
+        else False
+    )
 
     spend_col = "capped_avg_90d_spend" if (cap_outliers and has_cap) else "avg_90d_spend"
     risk_col = "capped_revenue_at_risk" if (cap_outliers and has_cap) else "revenue_at_risk"
 
-    filtered = scored[
-        (scored["churn_probability"] >= min_prob) & (scored[spend_col] >= min_value)
+    working = scored.copy()
+    working[spend_col] = working[spend_col] * scale
+    working[risk_col] = working[risk_col] * scale
+
+    filtered = working[
+        (working["churn_probability"] >= min_prob) & (working[spend_col] >= min_value)
     ].copy()
     if selected_country != "All countries":
         filtered = filtered[filtered["country"] == selected_country]
@@ -355,7 +417,7 @@ def render_winback_list(scored: pd.DataFrame) -> None:
 
     st.markdown(
         f"**{len(filtered):,} customers match** — combined expected revenue at risk: "
-        f"**£{filtered[risk_col].sum():,.0f}**"
+        f"**{sym}{filtered[risk_col].sum():,.0f}**"
     )
 
     display_cols = {
@@ -363,8 +425,8 @@ def render_winback_list(scored: pd.DataFrame) -> None:
         "country": "Country",
         "churn_probability": "Churn Probability",
         "risk_band": "Risk Band",
-        spend_col: "Typical 90d Spend (£)",
-        risk_col: "Revenue at Risk (£)",
+        spend_col: f"Typical 90d Spend ({sym})",
+        risk_col: f"Revenue at Risk ({sym})",
         "recency_days": "Days Since Last Order",
         "frequency_90d": "Orders (Last 90d)",
         "frequency_365d": "Orders (Last 365d)",
@@ -380,10 +442,10 @@ def render_winback_list(scored: pd.DataFrame) -> None:
         column_config={
             "Customer ID": st.column_config.NumberColumn(format="%d"),
             "Churn Probability": st.column_config.ProgressColumn(
-                min_value=0.0, max_value=1.0, format="%.1%"
+                min_value=0.0, max_value=1.0, format="percent"
             ),
-            "Typical 90d Spend (£)": st.column_config.NumberColumn(format="£%,.0f"),
-            "Revenue at Risk (£)": st.column_config.NumberColumn(format="£%,.0f"),
+            f"Typical 90d Spend ({sym})": st.column_config.NumberColumn(format=f"{sym}%,.0f"),
+            f"Revenue at Risk ({sym})": st.column_config.NumberColumn(format=f"{sym}%,.0f"),
             "Days Since Last Order": st.column_config.NumberColumn(format="%.0f"),
         },
     )
@@ -397,8 +459,13 @@ def render_winback_list(scored: pd.DataFrame) -> None:
     )
 
 
-def render_customer_lookup(scored: pd.DataFrame, monthly: pd.DataFrame) -> None:
-    """Render Page 3: Single-customer risk gauge, timeline, and heuristic explanations."""
+def render_customer_lookup(
+    scored: pd.DataFrame,
+    monthly: pd.DataFrame,
+    sym: str,
+    scale: float,
+) -> None:
+    """Render single-customer risk gauge, timeline, and heuristic explanations."""
     st.title("Customer Lookup")
     st.caption("Inspect any active customer's churn risk, order history, and plain-English signals.")
 
@@ -447,7 +514,11 @@ def render_customer_lookup(scored: pd.DataFrame, monthly: pd.DataFrame) -> None:
                 title={"text": f"Churn Risk — Customer {customer_id}"},
                 gauge={
                     "axis": {"range": [0, 100]},
-                    "bar": {"color": "#D55E00" if prob >= 0.6 else ("#E69F00" if prob >= 0.3 else "#2E8B57")},
+                    "bar": {
+                        "color": "#D55E00"
+                        if prob >= 0.6
+                        else ("#E69F00" if prob >= 0.3 else "#2E8B57")
+                    },
                     "steps": [
                         {"range": [0, 30], "color": "#E8F5E9"},
                         {"range": [30, 60], "color": "#FFF8E1"},
@@ -462,8 +533,8 @@ def render_customer_lookup(scored: pd.DataFrame, monthly: pd.DataFrame) -> None:
 
     with right_col:
         m1, m2 = st.columns(2)
-        m1.metric("Expected Revenue at Risk", f"£{row['revenue_at_risk']:,.0f}")
-        m2.metric("Typical 90-Day Spend", f"£{row['avg_90d_spend']:,.0f}")
+        m1.metric("Expected Revenue at Risk", f"{sym}{row['revenue_at_risk'] * scale:,.0f}")
+        m2.metric("Typical 90-Day Spend", f"{sym}{row['avg_90d_spend'] * scale:,.0f}")
         m3, m4 = st.columns(2)
         rec_days = round(float(row["recency_days"]))
         m3.metric("Days Since Last Purchase", f"{rec_days} {'day' if rec_days == 1 else 'days'}")
@@ -471,33 +542,40 @@ def render_customer_lookup(scored: pd.DataFrame, monthly: pd.DataFrame) -> None:
 
         st.subheader("Why this risk score?")
         st.caption(HEURISTIC_DISCLAIMER)
-        reasons = generate_customer_reasons(row, benchmarks=benchmarks, top_k=3)
+        reasons = generate_customer_reasons(
+            row,
+            benchmarks=benchmarks,
+            top_k=3,
+            currency_symbol=sym,
+            currency_scale=scale,
+        )
         for reason in reasons:
             st.markdown(f"- {reason}")
 
     st.subheader("Monthly Purchase Timeline")
-    cust_hist = monthly[monthly["customer_id"] == customer_id].sort_values("month")
+    cust_hist = monthly[monthly["customer_id"] == customer_id].sort_values("month").copy()
     if cust_hist.empty:
         st.info("No monthly purchase records available for this customer.")
     else:
+        cust_hist["revenue"] = cust_hist["revenue"] * scale
         fig = px.bar(
             cust_hist,
             x="month",
             y="revenue",
             text="orders",
-            labels={"month": "Month", "revenue": "Monthly Spend (£)", "orders": "Orders"},
+            labels={"month": "Month", "revenue": f"Monthly Spend ({sym})", "orders": "Orders"},
         )
         fig.update_traces(
             texttemplate="%{text} ord",
             textposition="outside",
-            hovertemplate="<b>%{x}</b><br>Spend: £%{y:,.2f}<br>Orders: %{text}<extra></extra>",
+            hovertemplate=f"<b>%{{x}}</b><br>Spend: {sym}%{{y:,.0f}}<br>Orders: %{{text}}<extra></extra>",
         )
-        fig.update_layout(yaxis_tickprefix="£", margin=dict(t=20, b=20))
+        fig.update_layout(yaxis_tickprefix=sym, margin=dict(t=20, b=20))
         st.plotly_chart(fig, width="stretch")
 
 
 def render_model_report(metrics: dict, importance_df: pd.DataFrame) -> None:
-    """Render Page 4: Model evaluation metrics, feature importance, calibration, and design."""
+    """Render model evaluation metrics, feature importance, calibration, and design."""
     st.title("Model Report & Methodology")
     st.caption(
         "Transparent out-of-time evaluation comparing our models against a simple recency rule."
@@ -579,19 +657,31 @@ def render_model_report(metrics: dict, importance_df: pd.DataFrame) -> None:
 
 
 def render_upload_csv(model_bundle: dict) -> None:
-    """Render Page 5: Upload your own transaction CSV to score live customers."""
+    """Render Upload your CSV page: score any store transaction CSV in INR or GBP."""
     st.title("Score Your Own Store CSV")
     st.caption(
         "Upload a sales transaction CSV to clean orders, build leakage-safe customer signals, "
         "and generate a ranked win-back list using our trained model."
     )
 
-    st.download_button(
-        label="Download sample CSV template (6 demo customers)",
-        data=build_sample_transactions_csv(),
-        file_name="sample_retail_transactions.csv",
-        mime="text/csv",
-    )
+    c_dl, c_cur = st.columns([1.2, 1.0])
+    with c_dl:
+        st.download_button(
+            label="Download sample Indian store CSV (6 customers, in ₹)",
+            data=build_sample_transactions_csv(),
+            file_name="sample_indian_retail_transactions.csv",
+            mime="text/csv",
+        )
+    with c_cur:
+        up_currency_label = st.radio(
+            "Prices in uploaded CSV are in:",
+            options=["INR (₹)", "GBP (£)"],
+            horizontal=True,
+            key="upload_currency",
+        )
+
+    up_currency = "INR" if up_currency_label.startswith("INR") else "GBP"
+    up_sym = "₹" if up_currency == "INR" else "£"
 
     uploaded = st.file_uploader("Upload transactions CSV", type=["csv"])
     if uploaded is None:
@@ -631,6 +721,7 @@ def render_upload_csv(model_bundle: dict) -> None:
             raw_df=raw_df,
             column_map=col_map,
             model_bundle=model_bundle,
+            currency=up_currency,
         )
     except ValueError as exc:
         st.error(str(exc))
@@ -645,15 +736,15 @@ def render_upload_csv(model_bundle: dict) -> None:
     k1, k2, k3 = st.columns(3)
     k1.metric("Customers Scored", f"{len(scored_up):,}")
     k2.metric("Predicted Churn Rate", f"{(scored_up['churn_probability'] >= 0.5).mean():.1%}")
-    k3.metric("Total 90-Day Revenue at Risk", f"£{scored_up['revenue_at_risk'].sum():,.0f}")
+    k3.metric("Total 90-Day Revenue at Risk", f"{up_sym}{scored_up['revenue_at_risk'].sum():,.0f}")
 
     out_cols = {
         "customer_id": "Customer ID",
         "country": "Country",
         "churn_probability": "Churn Probability",
         "risk_band": "Risk Band",
-        "avg_90d_spend": "Typical 90d Spend (£)",
-        "revenue_at_risk": "Revenue at Risk (£)",
+        "avg_90d_spend": f"Typical 90d Spend ({up_sym})",
+        "revenue_at_risk": f"Revenue at Risk ({up_sym})",
         "recency_days": "Days Since Last Order",
         "frequency_365d": "Orders (Last 365d)",
     }
@@ -665,10 +756,10 @@ def render_upload_csv(model_bundle: dict) -> None:
         column_config={
             "Customer ID": st.column_config.NumberColumn(format="%d"),
             "Churn Probability": st.column_config.ProgressColumn(
-                min_value=0.0, max_value=1.0, format="%.1%"
+                min_value=0.0, max_value=1.0, format="percent"
             ),
-            "Typical 90d Spend (£)": st.column_config.NumberColumn(format="£%,.0f"),
-            "Revenue at Risk (£)": st.column_config.NumberColumn(format="£%,.0f"),
+            f"Typical 90d Spend ({up_sym})": st.column_config.NumberColumn(format=f"{up_sym}%,.0f"),
+            f"Revenue at Risk ({up_sym})": st.column_config.NumberColumn(format=f"{up_sym}%,.0f"),
             "Days Since Last Order": st.column_config.NumberColumn(format="%.0f"),
         },
     )
@@ -689,7 +780,13 @@ def render_upload_csv(model_bundle: dict) -> None:
     )
     cust_row = scored_up[scored_up["customer_id"] == chosen_id].iloc[0]
     st.caption(HEURISTIC_DISCLAIMER)
-    for reason in generate_customer_reasons(cust_row, benchmarks=benchmarks, top_k=3):
+    for reason in generate_customer_reasons(
+        cust_row,
+        benchmarks=benchmarks,
+        top_k=3,
+        currency_symbol=up_sym,
+        currency_scale=1.0,
+    ):
         st.markdown(f"- {reason}")
 
     cust_m = monthly_up[monthly_up["customer_id"] == chosen_id].sort_values("month")
@@ -699,15 +796,19 @@ def render_upload_csv(model_bundle: dict) -> None:
             x="month",
             y="revenue",
             text="orders",
-            labels={"month": "Month", "revenue": "Monthly Spend (£)", "orders": "Orders"},
+            labels={"month": "Month", "revenue": f"Monthly Spend ({up_sym})", "orders": "Orders"},
         )
-        fig.update_traces(texttemplate="%{text} ord", textposition="outside")
-        fig.update_layout(yaxis_tickprefix="£", margin=dict(t=20, b=20))
+        fig.update_traces(
+            texttemplate="%{text} ord",
+            textposition="outside",
+            hovertemplate=f"<b>%{{x}}</b><br>Spend: {up_sym}%{{y:,.0f}}<br>Orders: %{{text}}<extra></extra>",
+        )
+        fig.update_layout(yaxis_tickprefix=up_sym, margin=dict(t=20, b=20))
         st.plotly_chart(fig, width="stretch")
 
 
 def main() -> None:
-    """Configure Streamlit page and route between the 5 dashboard pages."""
+    """Configure Streamlit page and route between the 6 dashboard pages."""
     st.set_page_config(
         page_title="Repeat-Buyer Churn Radar",
         page_icon="📡",
@@ -739,6 +840,17 @@ def main() -> None:
             label_visibility="collapsed",
         )
         st.divider()
+        currency_label = st.radio(
+            "Display Currency",
+            options=["INR (₹)", "GBP (£)"],
+            horizontal=True,
+            help=f"Displays Indian Rupees (₹) using 1 GBP = ₹{INR_PER_GBP:.0f} on the UK benchmark.",
+        )
+        currency_code = "INR" if currency_label.startswith("INR") else "GBP"
+        sym = "₹" if currency_code == "INR" else "£"
+        scale = INR_PER_GBP if currency_code == "INR" else 1.0
+
+        st.divider()
         st.caption(
             f"**Active Model:** {model_bundle.get('model_name', 'Unknown')}\n\n"
             f"**Demo Data As Of:** {model_bundle.get('scoring_snapshot', 'Unknown')}\n\n"
@@ -746,15 +858,21 @@ def main() -> None:
         )
 
     if page == "Overview":
-        render_overview(scored, metrics)
+        render_overview(scored, metrics, sym=sym, scale=scale)
     elif page == "Live predictor":
-        render_live_predictor(scored, model_bundle)
+        render_live_predictor(
+            scored,
+            model_bundle,
+            currency_code=currency_code,
+            sym=sym,
+            scale=scale,
+        )
     elif page == "Upload your CSV":
         render_upload_csv(model_bundle)
     elif page == "Win-back list":
-        render_winback_list(scored)
+        render_winback_list(scored, sym=sym, scale=scale)
     elif page == "Customer lookup":
-        render_customer_lookup(scored, monthly)
+        render_customer_lookup(scored, monthly, sym=sym, scale=scale)
     elif page == "Model report":
         render_model_report(metrics, importance_df)
 

@@ -21,8 +21,16 @@ def test_all_six_streamlit_pages_render_without_error() -> None:
     at.run()
     assert not at.exception
 
-    # Toggle wholesale outlier cap on Overview
+    # Overview defaults to INR (₹)
+    assert any("₹" in m.value for m in at.metric)
+
+    # Toggle wholesale outlier cap on Overview and switch currency to GBP (£)
     at.checkbox[0].set_value(True).run()
+    assert not at.exception
+    at.sidebar.radio[1].set_value("GBP (£)").run()
+    assert not at.exception
+    assert any("£" in m.value for m in at.metric)
+    at.sidebar.radio[1].set_value("INR (₹)").run()
     assert not at.exception
 
     # Live predictor + preset switch

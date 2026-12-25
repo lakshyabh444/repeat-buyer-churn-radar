@@ -37,10 +37,19 @@ def compute_typical_benchmarks(scored_df: pd.DataFrame) -> dict[str, float]:
     }
 
 
+def _plural(count: float, singular: str, plural: str | None = None) -> str:
+    """Format rounded integer count with singular/plural noun."""
+    n = round(count)
+    word = singular if n == 1 else (plural or f"{singular}s")
+    return f"{n} {word}"
+
+
 def generate_customer_reasons(
     row: Mapping[str, Any] | pd.Series,
     benchmarks: Mapping[str, float] | None = None,
     top_k: int = 3,
+    currency_symbol: str = "₹",
+    currency_scale: float = 1.0,
 ) -> list[str]:
     """Return top_k plain-English heuristic reasons comparing a customer to typical values."""
     bench = dict(benchmarks) if benchmarks is not None else compute_typical_benchmarks(pd.DataFrame())
@@ -48,8 +57,8 @@ def generate_customer_reasons(
     recency = float(row["recency_days"])
     freq_90 = float(row["frequency_90d"])
     freq_365 = float(row["frequency_365d"])
-    mon_90 = float(row["monetary_90d"])
-    aov = float(row["avg_order_value"])
+    mon_90 = float(row["monetary_90d"]) * currency_scale
+    aov = float(row["avg_order_value"]) * currency_scale
     tenure = float(row["tenure_days"])
     order_trend = float(row["order_trend"])
     prev_90 = max(0.0, freq_90 - order_trend)
@@ -72,7 +81,7 @@ def generate_customer_reasons(
             candidates.append(
                 (
                     score,
-                    f"Last purchase was {recency:.0f} days ago; this customer usually buys every {avg_gap_val:.0f} days.",
+                    f"Last purchase was {_plural(recency, 'day')} ago; this customer usually buys every {_plural(avg_gap_val, 'day')}.",
                 )
             )
         elif gap_ratio <= 0.9:
@@ -80,14 +89,14 @@ def generate_customer_reasons(
             candidates.append(
                 (
                     score,
-                    f"Last purchase was {recency:.0f} days ago, sooner than their usual {avg_gap_val:.0f}-day cycle.",
+                    f"Last purchase was {_plural(recency, 'day')} ago, sooner than their usual {avg_gap_val:.0f}-day cycle.",
                 )
             )
         else:
             candidates.append(
                 (
                     1.5,
-                    f"Last purchase was {recency:.0f} days ago, close to their usual {avg_gap_val:.0f}-day gap.",
+                    f"Last purchase was {_plural(recency, 'day')} ago, close to their usual {avg_gap_val:.0f}-day gap.",
                 )
             )
     else:
@@ -97,7 +106,7 @@ def generate_customer_reasons(
             candidates.append(
                 (
                     score,
-                    f"Only 1 purchase on record, {recency:.0f} days ago (typical active customer bought {typ_rec:.0f} days ago).",
+                    f"Only 1 purchase on record, {_plural(recency, 'day')} ago (typical active customer bought {_plural(typ_rec, 'day')} ago).",
                 )
             )
         else:
@@ -105,7 +114,7 @@ def generate_customer_reasons(
             candidates.append(
                 (
                     score,
-                    f"Recent first-time buyer ({recency:.0f} days ago), with no repeat order yet.",
+                    f"Recent first-time buyer ({_plural(recency, 'day')} ago), with no repeat order yet.",
                 )
             )
 
@@ -116,7 +125,7 @@ def generate_customer_reasons(
         candidates.append(
             (
                 score,
-                f"No orders in the last 90 days (typical customer placed {typ_f90:.0f} order(s) in 90 days).",
+                f"No orders in the last 90 days (typical customer placed {_plural(typ_f90, 'order')} in 90 days).",
             )
         )
     elif freq_90 >= max(2.0, typ_f90 * 1.5):
@@ -124,7 +133,7 @@ def generate_customer_reasons(
         candidates.append(
             (
                 score,
-                f"Active recently with {freq_90:.0f} orders in the last 90 days (typical: {typ_f90:.0f}).",
+                f"Active recently with {_plural(freq_90, 'order')} in the last 90 days (typical: {typ_f90:.0f}).",
             )
         )
 
@@ -134,7 +143,7 @@ def generate_customer_reasons(
         candidates.append(
             (
                 score,
-                f"Buying pace slowed: {freq_90:.0f} orders in the last 90 days vs. {prev_90:.0f} in the 90 days before.",
+                f"Buying pace slowed: {_plural(freq_90, 'order')} in the last 90 days vs. {prev_90:.0f} in the 90 days before.",
             )
         )
     elif order_trend >= 1:
@@ -142,7 +151,7 @@ def generate_customer_reasons(
         candidates.append(
             (
                 score,
-                f"Buying pace picked up: {freq_90:.0f} orders in the last 90 days vs. {prev_90:.0f} in the 90 days before.",
+                f"Buying pace picked up: {_plural(freq_90, 'order')} in the last 90 days vs. {prev_90:.0f} in the 90 days before.",
             )
         )
 
@@ -153,7 +162,7 @@ def generate_customer_reasons(
         candidates.append(
             (
                 score,
-                f"Thin purchase history: {freq_365:.0f} order in the past 365 days (typical customer: {typ_f365:.0f}).",
+                f"Thin purchase history: {_plural(freq_365, 'order')} in the past 365 days (typical customer: {typ_f365:.0f}).",
             )
         )
     elif freq_365 >= max(5.0, typ_f365 * 1.5):
@@ -161,7 +170,7 @@ def generate_customer_reasons(
         candidates.append(
             (
                 score,
-                f"Strong repeat habit with {freq_365:.0f} orders over the past 365 days (typical: {typ_f365:.0f}).",
+                f"Strong repeat habit with {_plural(freq_365, 'order')} over the past 365 days (typical: {typ_f365:.0f}).",
             )
         )
 
@@ -183,7 +192,7 @@ def generate_customer_reasons(
         candidates.append(
             (
                 score,
-                f"Bought only {unique_prod:.0f} distinct products (typical customer tries {typ_prod:.0f}).",
+                f"Bought only {_plural(unique_prod, 'distinct product')} (typical customer tries {typ_prod:.0f}).",
             )
         )
     elif unique_prod >= max(30.0, typ_prod * 1.5):
@@ -191,28 +200,28 @@ def generate_customer_reasons(
         candidates.append(
             (
                 score,
-                f"Broad product mix: bought {unique_prod:.0f} distinct products (typical: {typ_prod:.0f}).",
+                f"Broad product mix: bought {_plural(unique_prod, 'distinct product')} (typical: {typ_prod:.0f}).",
             )
         )
 
     # 7. Fallbacks so we always return top_k distinct reasons
-    typ_mon90 = bench["monetary_90d"]
+    typ_mon90 = bench["monetary_90d"] * currency_scale
     candidates.append(
         (
             0.4,
-            f"Spent £{mon_90:,.0f} in the last 90 days (typical customer: £{typ_mon90:,.0f}); average order is £{aov:,.0f}.",
+            f"Spent {currency_symbol}{mon_90:,.0f} in the last 90 days (typical customer: {currency_symbol}{typ_mon90:,.0f}); average order is {currency_symbol}{aov:,.0f}.",
         )
     )
     candidates.append(
         (
             0.3,
-            f"Customer tenure is {tenure:.0f} days with {freq_365:.0f} order(s) in the last year.",
+            f"Customer tenure is {_plural(tenure, 'day')} with {_plural(freq_365, 'order')} in the last year.",
         )
     )
     candidates.append(
         (
             0.2,
-            f"Recency stands at {recency:.0f} days vs. a typical customer recency of {bench['recency_days']:.0f} days.",
+            f"Recency stands at {_plural(recency, 'day')} vs. a typical customer recency of {_plural(bench['recency_days'], 'day')}.",
         )
     )
 
